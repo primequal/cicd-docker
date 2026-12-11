@@ -1,0 +1,469 @@
+<!DOCTYPE html>
+<html>
+  <head>
+		<meta charset="UTF-8">
+		<meta name="viewport" content="width=device-width, initial-scale=1.0">
+		<script src='https://unpkg.com/react@18/umd/react.development.js'></script>
+		<script src='https://unpkg.com/react-dom@18/umd/react-dom.development.js'></script>
+		<script src='https://unpkg.com/@babel/standalone/babel.min.js'></script>
+		<script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
+		<style>
+			* {
+				margin: 0;
+				padding: 0;
+				box-sizing: border-box;
+			}
+
+			body {
+				font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+				padding: 20px;
+				background: #f5f5f5;
+			}
+
+			.container {
+				max-width: 1200px;
+				margin: 0 auto;
+				background: white;
+				padding: 30px;
+				border-radius: 8px;
+				box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
+			}
+
+			h1 {
+				margin-bottom: 20px;
+				color: #333;
+			}
+
+			/* Search Bar */
+			.search-bar {
+				margin-bottom: 15px;
+			}
+
+			.search-bar input {
+				width: 100%;
+				padding: 12px;
+				font-size: 16px;
+				border: 2px solid #ddd;
+				border-radius: 4px;
+			}
+
+			/* Table */
+			table {
+				width: 100%;
+				border-collapse: collapse;
+				margin: 20px 0;
+			}
+
+			th, td {
+				padding: 12px;
+				text-align: left;
+				border: 1px solid #ddd;
+			}
+
+			th {
+				background: #4CAF50;
+				color: white;
+				font-weight: bold;
+			}
+
+			tr:nth-child(even) {
+				background: #f9f9f9;
+			}
+
+			tr:hover {
+				background: #f5f5f5;
+			}
+
+			/* Buttons */
+			button {
+				padding: 8px 16px;
+				margin: 0 4px;
+				border: none;
+				border-radius: 4px;
+				cursor: pointer;
+				font-size: 14px;
+			}
+
+			button:disabled {
+				opacity: 0.5;
+				cursor: not-allowed;
+			}
+
+			/* Pagination */
+			.pagination {
+				display: flex;
+				justify-content: space-between;
+				align-items: center;
+				margin-top: 15px;
+			}
+
+			/* Modal */
+			.modal-overlay {
+				position: fixed;
+				top: 0;
+				left: 0;
+				width: 100%;
+				height: 100%;
+				background: rgba(0, 0, 0, 0.5);
+				display: flex;
+				justify-content: center;
+				align-items: center;
+			}
+
+			.modal-content {
+				background: white;
+				padding: 20px;
+				border-radius: 8px;
+				width: 400px;
+			}
+
+			.modal-content h3 {
+				margin-bottom: 15px;
+			}
+
+			.modal-content label {
+				display: block;
+				margin-top: 10px;
+				margin-bottom: 4px;
+			}
+
+			.modal-content input {
+				width: 100%;
+				padding: 8px;
+				border: 1px solid #ddd;
+				border-radius: 4px;
+			}
+
+			.modal-actions {
+				margin-top: 15px;
+				text-align: right;
+			}
+
+			.error {
+				color: red;
+				font-size: 12px;
+				margin-top: 4px;
+			}
+
+			/* Responsive */
+			@media (max-width: 768px) {
+				table {
+					display: block;
+					overflow-x: auto;
+					font-size: 12px;
+				}
+				td, th {
+					padding: 8px 4px;
+				}
+				.modal-content {
+					width: 90%;
+					padding: 15px;
+				}
+				button {
+					min-width: 44px;
+					min-height: 44px;
+				}
+			}
+		</style>
+	</head>
+	<body>
+		<div id="root"></div>
+
+		<script type="text/babel">
+			// SAU KHI DEPLOY BACKEND LEN RENDER, THAY LINK RENDER VAO DONG DUOI (khong co dau / o cuoi)
+			const API_BASE_URL = "http://localhost:3001";
+
+			function SearchBar({search, onSearchChange}){
+				return (
+					<div className="search-bar">
+						<input
+							type="text"
+							placeholder="search based on name/email/address"
+							value={search}
+							onChange={(event)=>{
+								onSearchChange(event.target.value);
+							}}
+							style={{width: "100%", padding: "10px", fontSize: "16px"}}
+						></input>
+					</div>
+				);
+			}
+
+			function UserTable({users, page, limit, onUpdate, onDelete}){
+				return (
+					<table>
+						<thead>
+							<tr>
+								<th>id</th><th>name</th><th>age</th><th>email</th><th>address</th><th>update/delete</th>
+							</tr>
+						</thead>
+						<tbody>
+							{users.length===0 ? (
+								<tr>
+									<td colSpan="6" style={{textAlign: "center"}}>dont have data.</td>
+								</tr>
+							):(
+								users.map((user, index)=>{
+									return (
+										<tr key={user._id}>
+											<td>{(page-1)*limit+(index+1)}</td>
+											<td>{user.name}</td>
+											<td>{user.age}</td>
+											<td>{user.email}</td>
+											<td>{user.address}</td>
+											<td>
+												<button onClick={()=>onUpdate(user)}>update</button>
+												<button onClick={()=>onDelete(user._id)}>delete</button>
+											</td>
+										</tr>
+									);	
+								})
+							)}
+						</tbody>
+					</table>
+				);
+			}
+
+			function Pagination({page, totalPages, limit, onPageChange, onLimitChange}){
+				//NOTE. phai dung "page>=totalPages", do edge case "totalPages=0".
+
+				return (
+					<div className="pagination">
+						<div>
+							display:
+							<select value={limit} onChange={(event)=>onLimitChange(Number(event.target.value))}>
+								<option value="2">2</option>
+								<option value="5">5</option>
+								<option value="10">10</option>
+								<option value="20">20</option>
+							</select>
+							rows/page
+						</div>
+
+						<div>
+							<button
+								onClick={()=>onPageChange(page-1)}
+								disabled={page===1}
+							>prev</button>
+							<span style={{margin: "0px 15px"}}>page {page}/{totalPages}</span>
+							<button
+								onClick={()=>onPageChange(page+1)}
+								disabled={page>=totalPages} 
+							>next</button>
+						</div>
+					</div>
+				);
+			}
+
+			function UserModal({user, close, save}){
+				const [formData, setFormData]=React.useState(user||{name: "", age: 0, email: "", address: ""});
+				const [errors, setErrors]=React.useState({});
+
+				const validate=()=>{
+					const newErrors={};
+					if (!formData.name||formData.name.trim().length<2) newErrors.name="name has to have >= 2 chars.";
+					if (formData.age===""||formData.age<0) newErrors.age="age has to be >= 0.";
+					if (!formData.email||!formData.email.includes("@")||!formData.email.includes(".")) newErrors.email="invalid email.";
+					setErrors(newErrors);
+					return Object.keys(newErrors).length===0;
+				};
+
+				const onChange2=(event)=>{
+					setFormData({...formData, [event.target.name]: event.target.value});
+				};	
+
+				const submit=()=>{
+					if (!validate()) return;
+
+					const url=`${API_BASE_URL}/api/users/${user ? `${user._id}`:``}`;
+					const method=user ? "PUT":"POST";
+
+					fetch(url, {
+						method: method,
+						headers: {"Content-Type": "application/json"},
+						body: JSON.stringify({
+							name: formData.name.trim(),
+							age: Number(formData.age),
+							email: formData.email.trim(),
+							address: (formData.address) ? formData.address.trim():""
+						})
+					})
+						.then(async (res)=>{
+							const data=res.json();
+							if (!res.ok){
+								if (res.status===400) throw new Error(`bad request (400): ${data.error||"bad request"}.`);
+								else if (res.status===404) throw new Error(`not found (404): ${data.error|"not found"}.`);
+								else if (res.status>=500) throw new Error(`server error (${res.status}): ${data.error||"server error"}.`);
+								throw new Error(data.error||`HTTP error: ${res.status}.`);
+							}
+							else return data;
+						})
+						.then((data)=>{
+							if (data.error)	alert ("error: "+data.error);						
+							else{
+								alert(data.message);
+								save();
+							}
+						})
+						.catch((err)=>{
+							alert("error: "+err.message);
+						});
+				};
+
+				return (
+					<div className="modal-overlay" onClick={close}>
+						<div className="modal-content" onClick={(event)=>event.stopPropagation()}>
+							<h3>{user ? "update":"add"}</h3>
+
+ 							<label>name*</label>
+							<input
+								name="name"
+								value={formData.name}
+								onChange={onChange2}
+							></input>
+ 							{errors.name && <p className="error">{errors.name}</p>}
+
+							<label>age*</label>
+							<input
+								name="age"
+								type="number"
+								value={formData.age}
+								onChange={onChange2}
+							></input>
+							{errors.age && <p className="error">{errors.age}</p>}
+
+							<label>email*</label>
+							<input
+								name="email"
+								type="email"
+								value={formData.email}
+								onChange={onChange2}
+							></input>
+							{errors.email && <p className="error">{errors.email}</p>}
+
+							<label>address</label>
+							<input
+								name="address"
+								value={formData.address}
+								onChange={onChange2}
+							></input>
+
+							<div className="modal-actions">
+								<button onClick={submit}>save</button>
+								<button onClick={close}>cancel</button>
+							</div>
+						</div>
+					</div>
+				);
+			}
+
+			function App(){
+				const [users, setUsers]=React.useState([]);
+				const [page, setPage]=React.useState(1);
+				const [limit, setLimit]=React.useState(5);
+
+				const [search, setSearch]=React.useState("");
+				React.useEffect(()=>{
+					const timerID=setTimeout(()=>{
+						fetchUsers();
+					}, 200);
+					return ()=>clearTimeout(timerID);
+				}, [page, limit, search]);
+				React.useEffect(()=>{
+					setPage(1);
+				}, [search, limit]);
+
+				const [total, setTotal]=React.useState(0);
+				const [totalPages, setTotalPages]=React.useState(0);
+				const [showModal, setShowModal]=React.useState(false);
+				const [updatedUser, setUpdatedUser]=React.useState(null);
+
+				const fetchUsers=()=>{
+					const url=`${API_BASE_URL}/api/users?page=${page}&limit=${limit}&search=${search}`;
+					fetch(url)
+						.then(async (res)=>{
+							const data=res.json();
+							if (!res.ok){
+								if (res.status===400) throw new Error(`bad request (400): ${data.error||"bad request"}.`);
+								else if (res.status===404) throw new Error(`not found (404): ${data.error|"not found"}.`);
+								else if (res.status>=500) throw new Error(`server error (${res.status}): ${data.error||"server error"}.`);
+								throw new Error(data.error||`HTTP error: ${res.status}.`);
+							}
+							else return data;
+						})
+						.then((data)=>{
+							setUsers(data.data);
+							setTotal(data.total);
+							setTotalPages(data.totalPages);
+						})
+						.catch((err)=>{
+							console.error("fetch error: "+err.message);
+						});
+				};	
+
+				const deleteUser=(id)=>{
+					fetch(`${API_BASE_URL}/api/users/${id}`, {
+						method: "DELETE"
+					})	
+						.then(async (res)=>{
+							const data=res.json();
+							if (!res.ok){
+								if (res.status===400) throw new Error(`bad request (400): ${data.error||"bad request"}.`);
+								else if (res.status===404) throw new Error(`not found (404): ${data.error|"not found"}.`);
+								else if (res.status>=500) throw new Error(`server error (${res.status}): ${data.error||"server error"}.`);
+								throw new Error(data.error||`HTTP error: ${res.status}.`);
+							}
+							else return data;
+						})
+						.then((data)=>{
+							fetchUsers();
+						})
+						.catch((err)=>{
+							alert("error: "+err.message);
+						});
+				};
+
+				return (
+					<div className="container">
+						<h1>users management</h1>
+						<SearchBar search={search} onSearchChange={setSearch}></SearchBar>
+						<button onClick={()=>{ 
+							setUpdatedUser(null); 
+							setShowModal(true); 
+						}}>add user</button>
+						<UserTable
+							users={users}
+							page={page}
+							limit={limit}
+							onUpdate={(user)=>{
+								setUpdatedUser(user); 
+								setShowModal(true); 
+							}}
+							onDelete={(id)=>deleteUser(id)}
+						></UserTable>
+						<Pagination
+							page={page}
+							totalPages={totalPages}
+							limit={limit}
+							onPageChange={setPage}
+							onLimitChange={setLimit}
+						></Pagination>
+						{showModal && (
+							<UserModal
+								user={updatedUser}
+								close={()=>setShowModal(false)}
+								save={()=>{
+									fetchUsers(); 
+									setShowModal(false); 
+								}}
+							></UserModal>
+						)}
+					</div>
+				);
+			}
+
+			const root=ReactDOM.createRoot(document.getElementById("root"));
+			root.render(<App></App>);
+		</script>
+	</body>
+</html>
